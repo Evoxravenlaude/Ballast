@@ -1,0 +1,12 @@
+/* Used only when the live sky can't run (no 3D graphics, or no scripts): each act gets a still picture instead. */
+.act[data-act]{height:auto;background:center 18% no-repeat,linear-gradient(#3d9deb,#c9e9fb)}.hold{position:relative;min-height:100svh}
+.act[data-act]{--on:var(--ink);--on2:#1f2659;color:var(--ink)}.txt{opacity:1!important;pointer-events:auto!important}
+.act[data-act=sea]{background:linear-gradient(#74bdf2,#ffdfcd 52%,#8fc4d8 52%,#4b8fb9)}
+.act[data-act=gather]{background-image:url(../img/cu1-lit.webp),linear-gradient(#56b0f2,#dcf1fb);background-size:min(86vw,620px),auto;background-position:88% 40%,0 0}
+.act[data-act=trade],.act[data-act=weight]{background-image:url(../img/hero-lit.webp),linear-gradient(#3d9deb,#c9e9fb);background-size:min(92vw,820px),auto;background-position:92% 44%,0 0}
+.act[data-act=trade]{background-position:6% 44%,0 0}
+.act[data-act=storm]{background:url(../img/cb-lit.webp) 50% 40%/min(100vw,900px) no-repeat,linear-gradient(#1c2249,#4a5383)!important;--on:#fff;--on2:#dfe4ff;color:#fff}
+.act[data-act=rain]{background-image:url(../img/cu1-lit.webp),linear-gradient(#7c9ec6,#d3dfea);background-size:min(86vw,620px),auto;background-position:10% 40%,0 0}
+.act[data-act=storm] .txt{background:#1c2249cc;padding:34px;border-radius:26px}.act[data-act=storm] .txt::before{content:none}
+#you,.scale,#alt,#nudge,.pause{display:none}footer{background:linear-gradient(#6fb4ec,#ffcdb8 48svh,#f3b9ae 48svh,#8aa9c4 56svh,#3f7ea9 76svh,#2b6690)!important}
+@media(max-width:819px) and (orientation:portrait){.act[data-act]{background-position:50% 9%,0 0;background-size:100vw,auto}.act[data-act=sea]{background-size:auto;background-position:0 0}}
