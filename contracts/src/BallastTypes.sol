@@ -60,7 +60,7 @@ library BallastTypes {
         Ref ref; // HyperCore USD price source, or NONE (USD stable if `navMarketId == 0`)
         uint32 refIndex;
         uint256 navMarketId; // keeper-priced assets: market whose mid values it (0 = none)
-        uint16 navHaircutBps; // haircut on keeper-priced assets
+        uint16 navHaircutBps; // keeper-priced: up to the market's minEdgeBps, or 10,000 (written off); other assets: 0 or 10,000
         uint128 maxHold; // swaps may not push the vault's balance above this (0 = no cap)
         uint128 reserve; // swaps may not push the balance below this
     }

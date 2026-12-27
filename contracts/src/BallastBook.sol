@@ -281,22 +281,23 @@ contract BallastBook {
         view
         returns (int256 elysiumUsd, int256 corePerpUsd, int256 coreSpotUsd)
     {
-        return _navParts(core, pendingUsdc, usdc, false);
+        (elysiumUsd, corePerpUsd, coreSpotUsd,) = _navParts(core, pendingUsdc, usdc, false);
     }
 
     /// @notice NAV for settlement: reverts while a keeper-priced token the vault holds has a stale mid, rather
-    ///         than counting it as zero.
-    function navStrict(address core, uint256 pendingUsdc, address usdc) external view returns (uint256) {
-        (int256 e, int256 p, int256 s) = _navParts(core, pendingUsdc, usdc, true);
+    ///         than counting it as zero (unless written off, or under 1 USDC of cost).
+    /// @return cautious keeper-priced stock marked down and capped at cost; atMid the same stock at plain mid.
+    function navStrict(address core, uint256 pendingUsdc, address usdc) external view returns (uint256 cautious, uint256 atMid) {
+        (int256 e, int256 p, int256 s, uint256 up) = _navParts(core, pendingUsdc, usdc, true);
         int256 t = e + p + s;
         if (t < 0) revert NegativeNav();
-        return uint256(t);
+        return (uint256(t), uint256(t) + up);
     }
 
     function _navParts(address core, uint256 pendingUsdc, address usdc, bool strict)
         internal
         view
-        returns (int256 elysiumUsd, int256 corePerpUsd, int256 coreSpotUsd)
+        returns (int256 elysiumUsd, int256 corePerpUsd, int256 coreSpotUsd, uint256 up)
     {
         for (uint256 i; i < _assets.length; ++i) {
             T.AssetCfg storage a = _assets[i];
@@ -306,9 +307,11 @@ contract BallastBook {
             if (a.ref != T.Ref.NONE) {
                 elysiumUsd += int256(_usdValue(bal, a.decimals, _usdPx1e8(a.ref, a.refIndex)));
             } else if (a.navMarketId != 0) {
-                elysiumUsd += int256(_keeperPricedUsd(a, bal, strict));
+                (uint256 lo, uint256 hi) = _keeperPricedUsd(a, bal, strict);
+                elysiumUsd += int256(lo);
+                up += hi - lo;
             } else {
-                elysiumUsd += int256(_usdValue(bal, a.decimals, 1e8)); // USD stable
+                elysiumUsd += int256(_usdValue(bal, a.decimals, 1e8) * (BPS - a.navHaircutBps) / BPS); // USD stable
             }
         }
         if (core != address(0)) {
@@ -325,22 +328,26 @@ contract BallastBook {
         }
     }
 
-    /// @dev Keeper-priced token: only what fills bought, at mid less haircut, capped at its cost, fresh mid only.
-    function _keeperPricedUsd(T.AssetCfg storage a, uint256 bal, bool strict) internal view returns (uint256) {
+    /// @dev Keeper-priced token: only what fills bought, fresh mid only. `lo` is mid less haircut, capped at its cost;
+    ///      `hi` is plain mid.
+    function _keeperPricedUsd(T.AssetCfg storage a, uint256 bal, bool strict) internal view returns (uint256 lo, uint256 hi) {
         uint256 id = a.navMarketId;
         T.Quote storage q = quotes[id];
         uint256 cost = costBasis[id];
         uint256 held = baseHeld[id];
         if (bal < held) held = bal;
-        if (held == 0 || cost == 0 || q.midX18 == 0 || a.navHaircutBps == BPS) return 0; // 100% haircut: written off
-        if (EL1Read.blockTimeMs() > uint256(q.postedMs) + uint256(navMaxMidAgeSecs) * 1_000) {
-            if (strict) revert StaleMid(id);
-            return 0;
-        }
-        uint256 quoteRaw = FixedPointMathLib.fullMulDiv(held, q.midX18, 1e18) * (BPS - a.navHaircutBps) / BPS;
-        if (quoteRaw > cost) quoteRaw = cost;
+        if (held == 0 || cost == 0 || q.midX18 == 0) return (0, 0);
         T.Market storage m = _markets[id];
-        return _usdValue(quoteRaw, m.quoteDec, _quoteUsd1e8(m));
+        uint256 usd = _quoteUsd1e8(m);
+        if (EL1Read.blockTimeMs() > uint256(q.postedMs) + uint256(navMaxMidAgeSecs) * 1_000) {
+            if (strict && a.navHaircutBps != BPS && _usdValue(cost, m.quoteDec, usd) >= 1e6) revert StaleMid(id); // under 1 USDC of cost: ignore
+            return (0, 0);
+        }
+        hi = FixedPointMathLib.fullMulDiv(held, q.midX18, 1e18);
+        lo = hi * (BPS - a.navHaircutBps) / BPS;
+        if (lo > cost) lo = cost;
+        lo = _usdValue(lo, m.quoteDec, usd);
+        hi = _usdValue(hi, m.quoteDec, usd);
     }
 
     function nav(address core, uint256 pendingUsdc, address usdc) external view returns (uint256) {
@@ -371,8 +378,10 @@ contract BallastBook {
             _markets.push(m);
         } else {
             id = marketId;
-            _market(id);
+            T.Market storage o = _market(id);
+            if (o.base != m.base || o.quote != m.quote) revert BadParam(); // stock and cost belong to the pair
             _markets[id] = m;
+            if (ba.navMarketId == id) _checkHaircut(ba.navHaircutBps, id);
             // New terms need fresh quotes; the mid stays so NAV and the step limit keep working.
             quotes[id].bidSizeBase = 0;
             quotes[id].askSizeBase = 0;
@@ -380,9 +389,16 @@ contract BallastBook {
         emit MarketSet(id);
     }
 
+    /// @dev A markdown is either everything (written off) or no more than the market's smallest edge. The vault buys
+    ///      at least that far under mid, so a sale to it never lowers NAV, and nobody can shrink someone else's payout.
+    function _checkHaircut(uint256 cut, uint256 navMarketId) internal view {
+        if (cut == BPS) return;
+        if (cut > _markets[navMarketId].minEdgeBps) revert BadParam(); // id 0 is empty: only 0 or 100% there
+    }
+
     function setAsset(T.AssetCfg calldata a) external onlyOwner {
-        if (a.navHaircutBps > BPS) revert BadParam();
         if (a.navMarketId != 0 && (a.ref != T.Ref.NONE || _market(a.navMarketId).base != a.token)) revert BadParam();
+        _checkHaircut(a.navHaircutBps, a.navMarketId);
         uint256 ip1 = assetIndexPlusOne[a.token];
         if (ip1 == 0) {
             if (_assets.length >= MAX_ASSETS) revert BadParam();
@@ -393,6 +409,17 @@ contract BallastBook {
         }
         _checkReads();
         emit AssetSet(a.token);
+    }
+
+    /// @notice Guardian: value a keeper-priced token at zero and stop its market, so a dead token cannot hold up
+    ///         withdrawals. Only the owner can bring it back.
+    function writeOff(address token) external {
+        if (msg.sender != guardian) revert NotAuthorized();
+        T.AssetCfg storage a = _assets[assetIndexPlusOne[token] - 1];
+        if (a.navMarketId == 0) revert BadParam();
+        a.navHaircutBps = uint16(BPS);
+        _markets[a.navMarketId].active = false;
+        emit AssetSet(token);
     }
 
     function setCoreSpots(T.CoreSpot[] calldata spots, uint32[] calldata perpDexes) external onlyOwner {

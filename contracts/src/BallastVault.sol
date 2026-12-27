@@ -92,7 +92,7 @@ contract BallastVault is ElysiumCoreLinked, ERC20, ReentrancyGuard {
     /// @notice USDC owed to withdrawers whose payout transfer failed (e.g. a blocked address). Not part of NAV.
     uint256 public owedUsdc;
     mapping(address => uint256) public owedUsdcOf;
-    /// @notice NAV when transit opened; `closeTransit` needs NAV back within `transitTolBps` of it (or the guardian).
+    /// @notice NAV per share when transit opened; `closeTransit` needs it back within `transitTolBps` (or the guardian).
     uint256 public navAtTransitOpen;
     /// @notice HYPE sent toward HyperCore in the open transit; still hedged as the vault's exposure.
     uint256 public transitHype;
@@ -173,7 +173,7 @@ contract BallastVault is ElysiumCoreLinked, ERC20, ReentrancyGuard {
     error HookMismatch();
     error BookMismatch();
     error TooEarly();
-    error TransitShort(uint256 nav, uint256 navAtOpen);
+    error TransitShort(uint256 navPerShare, uint256 atOpen);
     error PpsMoved(uint256 pps, uint256 lastPps);
     error LowGas();
     error SettlePaused();
@@ -398,13 +398,15 @@ contract BallastVault is ElysiumCoreLinked, ERC20, ReentrancyGuard {
     function settle(uint256 maxItems) external nonReentrant returns (uint256 deposits, uint256 withdrawals) {
         if (transitOpen) revert TransitIsOpen();
         if (settlePaused) revert SettlePaused();
-        if (hook != address(0) && IBallastHookClaims(hook).claimsPending() != 0) {
-            IBallastHookClaims(hook).sweepAll(); // router payments owed to the vault, collected in this tx
-        }
+        _sweep();
         EL1Read.requireLive(SETTLE_CORE_AGE_MS);
-        uint256 navNow = book.navStrict(coreAccount(), _usdcNotNav(), USDC);
+        // navNow: cautious value, paid to withdrawals. navUp: stock at mid with no markdown, charged to deposits,
+        // so nobody can buy shares below what the vault can sell its stock for. The breaker watches navUp: a
+        // markdown on new stock is not a move in value.
+        (uint256 navNow, uint256 navUp) = _navs();
         uint256 supply = totalSupply();
-        _checkPps(navNow, supply);
+        uint256 pps0 = _checkPps(navUp, supply);
+        navUp -= navNow;
         uint256 processed;
 
         uint256 head = depositHead;
@@ -413,7 +415,7 @@ contract BallastVault is ElysiumCoreLinked, ERC20, ReentrancyGuard {
             DepositReq storage r = depositQueue[head];
             uint256 a = r.assets;
             if (a != 0) {
-                uint256 sh = FixedPointMathLib.fullMulDiv(a, supply + VIRTUAL_SHARES, navNow + VIRTUAL_ASSETS);
+                uint256 sh = FixedPointMathLib.fullMulDiv(a, supply + VIRTUAL_SHARES, navNow + navUp + VIRTUAL_ASSETS);
                 r.assets = 0;
                 pendingDepositAssets -= a;
                 pendingDepositOf[r.user] -= a;
@@ -452,6 +454,13 @@ contract BallastVault is ElysiumCoreLinked, ERC20, ReentrancyGuard {
         }
         withdrawHead = head;
 
+        if (supply != 0) {
+            // Withdrawals leave their markdown behind, which lifts everyone else a little. That is not a price move,
+            // so the breaker's anchor moves with it.
+            unchecked {
+                ppsAnchorX18 += FixedPointMathLib.fullMulDiv(navNow + navUp, 1e18, supply) - pps0;
+            }
+        }
         lastNav = navNow;
         lastPpsX18 = supply == 0 ? 1e6 : FixedPointMathLib.fullMulDiv(navNow, 1e18, supply);
         lastSettleMs = EL1Read.blockTimeMs();
@@ -512,8 +521,15 @@ contract BallastVault is ElysiumCoreLinked, ERC20, ReentrancyGuard {
     function _openTransit(bool snapshot) internal {
         if (!transitOpen) {
             transitOpen = true;
+            uint256 at = type(uint256).max;
+            if (snapshot) {
+                _sweep(); // claims owed by the hook are part of NAV
+                at = _navPerShare();
+                // Moves less than a day apart keep the higher baseline, so many small shortfalls cannot add up.
+                if (block.timestamp < uint256(transitOpenedAt) + 1 days && navAtTransitOpen > at) at = navAtTransitOpen;
+            }
+            navAtTransitOpen = at;
             transitOpenedAt = uint64(block.timestamp);
-            navAtTransitOpen = snapshot ? nav() : type(uint256).max;
             emit TransitOpened(msg.sender);
         } else if (!snapshot) {
             navAtTransitOpen = type(uint256).max;
@@ -523,12 +539,15 @@ contract BallastVault is ElysiumCoreLinked, ERC20, ReentrancyGuard {
     /// @notice Ends a cross-chain move. The operator can close only once NAV is back within `transitTolBps` of
     ///         NAV at opening (so money still in flight cannot be left out of NAV); the guardian can always close.
     function closeTransit() external {
-        if (msg.sender != operator && msg.sender != guardian && msg.sender != owner) revert NotAuthorized();
         if (!transitOpen) revert TransitNotOpen();
-        if (msg.sender == operator) {
-            uint256 n = nav();
+        if (msg.sender != guardian && msg.sender != owner) {
+            if (msg.sender != operator) revert NotAuthorized();
+            _sweep();
+            uint256 n = _navPerShare();
             uint256 at = navAtTransitOpen;
             if (at == type(uint256).max || n * BPS < at * (BPS - transitTolBps)) revert TransitShort(n, at);
+        } else {
+            navAtTransitOpen = 0; // the guardian accepted today's NAV: start afresh
         }
         transitOpen = false;
         transitHype = 0;
@@ -688,9 +707,12 @@ contract BallastVault is ElysiumCoreLinked, ERC20, ReentrancyGuard {
 
     /// @dev Circuit breaker: NAV per share must be within `maxPpsMoveBps` of the anchor. The anchor rolls to the
     ///      current price at most once a day (so small steps cannot add up faster than that), or by the guardian.
-    function _checkPps(uint256 navNow, uint256 supply) internal {
-        if (supply == 0) return;
-        uint256 pps = FixedPointMathLib.fullMulDiv(navNow, 1e18, supply);
+    function _checkPps(uint256 navNow, uint256 supply) internal returns (uint256 pps) {
+        if (supply < VIRTUAL_SHARES) {
+            ppsAnchorX18 = 0;
+            return 0;
+        }
+        pps = FixedPointMathLib.fullMulDiv(navNow, 1e18, supply);
         uint256 a = ppsAnchorX18;
         if (a == 0) a = lastPpsX18;
         uint256 diff = pps > a ? pps - a : a - pps;
@@ -720,6 +742,24 @@ contract BallastVault is ElysiumCoreLinked, ERC20, ReentrancyGuard {
         owedUsdc += a;
         owedUsdcOf[to] += a;
         emit PayoutOwed(to, a);
+    }
+
+    /// @dev Baseline for cross-chain moves: NAV per share at mid, so neither deposits, withdrawals nor a sale to the
+    ///      vault pulls it down.
+    function _navPerShare() internal view returns (uint256) {
+        uint256 s = totalSupply();
+        (, uint256 v) = _navs();
+        return s < VIRTUAL_SHARES ? 0 : FixedPointMathLib.fullMulDiv(v, 1e18, s);
+    }
+
+    /// @dev (cautious, at mid); reverts while a price it needs is stale.
+    function _navs() internal view returns (uint256, uint256) {
+        return book.navStrict(coreAccount(), _usdcNotNav(), USDC);
+    }
+
+    /// @dev Collects router payments the hook still holds for the vault.
+    function _sweep() internal {
+        if (hook != address(0)) IBallastHookClaims(hook).sweepAll();
     }
 
     function _balance(address token) internal view returns (uint256) {
