@@ -1,26 +1,27 @@
 # Ballast brand
 
-**Idea.** Ballast is the weight that keeps a balloon steady. Nim is a cloud who keeps a shop in the sky, and the stone on its rope is the short on Hyperliquid.
+**Idea.** An ordinary cloud weighs about 500 tonnes and still floats, because something pushes back. Ballast works the same way: it carries HYPE, and a matching short on Hyperliquid pushes back.
 
-**Story, in order.** Morning, the shop, the wind, the stone, the storm, company, night.
+**Story.** The life of one drop, told to the visitor as "you". Sea, rise, join a cloud, trade, feel the weight, storm, rain, sea again.
 
 | What you see | What it means |
 |---|---|
-| Nim | The vault |
-| Mint coins | HYPE the vault holds |
-| Wind | Price moves |
-| Stone and coral rope | The short on Hyperliquid |
-| The sea | Hyperliquid |
-| Drops | USDC deposits |
-| Kites | Tokens with no perp, so no hedge |
-| The shop inside Nim | Buying a little low, selling a little high |
-| Doors in the sky | The other pages |
-| Small clouds on the horizon | Depositors bringing drops |
+| Your drop | The USDC you put in |
+| The cloud | The vault |
+| Swifts carrying coins | Traders |
+| The cloud sinking | HYPE falling with no hedge |
+| Air pushing back | The short on Hyperliquid |
+| The storm | Moves too fast to hedge, and tokens that cannot be hedged |
+| Rain | Withdrawals, at one price for everyone in the round |
 
-**How things move.** Nothing slides in as a card. Text condenses out of fog, a cloud bank rises and sinks between pages with two eyes looking out of it, and a new sky arrives in bands of cloud. Light comes from the pointer. Clouds carry a faint mother-of-pearl sheen, strongest at dusk and at night. Buttons, menus and panels stretch and settle like puffs. "Calm the motion" in the footer turns all of it off, and so does the reduced-motion setting on a phone or computer.
+**Look.** Realistic, sculpted clouds lit by a moving sun. Type sits straight on the sky with no panels. Inner pages stand on a white cloud top. No characters with faces.
 
-**Colours.** Ink `#2b2c5e`, cloud white `#ffffff`, noon sky `#86c3f4`, dawn `#ffdcc8`, coral rope `#ff8468`, coin mint `#6fe0c4`, stone `#6c7494`.
+**Colours.** Ink `#1b2150`, noon sky `#3d9deb` to `#c9e9fb`, dusk `#ffcdb8`, storm `#1c2249`, coral `#ff7a5c` for the one thing to notice, mint `#6fe0c4` for HYPE, blue `#2c7fd0` for the short, green `#137a63` for what is held.
 
-**Type.** DynaPuff for headings and big numbers, Figtree for everything else. Both are open licensed and included in `site/fonts/`.
+**Type.** Caprasimo for headings, names and big numbers. Figtree for everything else. Both are open licensed and sit in `site/fonts/`.
 
-**Rules.** Coral marks the rope and the main button only. Risks are shown as weather and never softened. No yield promises. Practice numbers are always labelled. No em dashes, no emojis.
+**Parts.** The header is a masthead with the name in the middle and no box. The footer is the sea, with the name standing in the sky and in the water. The main button is solid ink, and a real cloud swells up behind it. Risks are real cloud types from the International Cloud Atlas.
+
+**Rules.** Risks are never softened. No promises of returns. Example and demo numbers are always labelled. No long dashes, no emojis. "Calm the motion" in the footer turns movement off, and so does the reduced-motion setting on a phone or computer.
+
+**Making more clouds.** `art/bake.c` sculpts them and `art/bake.py` writes them into `site/img/`. Each `name.webp` holds four grey pictures (light from the left, from the right, from above, and cover), which `site/js/sky.js` lights live. Each `name-lit.webp` is the same cloud already lit, for pages and devices without 3D graphics.

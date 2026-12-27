@@ -1,6 +1,8 @@
-# Ballast: independent security review
+# Ballast: security reviews by AI agents
 
-Date: 27 Dec 2026. Reviewer: independent auditor (did not take part in writing the code).
+Every review here was done by an AI agent that did not write the code. None of them is a professional audit.
+
+Date: 27 Dec 2026. Reviewer: an AI agent (did not take part in writing the code).
 Scope: `contracts/src/*`, `contracts/script/*`, `keeper/src/*`, `site/index.html`, read against Kinetiq's `elysium-lib` (docs and source) and Uniswap `v4-core` as vendored in `contracts/lib`.
 Method: manual review, then proof-of-concept Foundry tests in `contracts/test/audit/` (12 tests; with the existing 72 the suite is 84 passing). One keeper issue was checked with a scratch script outside the repo. No existing file was changed.
 
@@ -588,4 +590,58 @@ The re-review's proof-of-concept tests were rewritten as regression tests in `co
 | L-06 (addendum) | Fixed | `setHedge` checks that the asset is listed with the same decimals. |
 | M-04 (wording) | Corrected | The hook check only confirms the candidate reports this vault; any contract can. The real protection is the timelock delay. |
 
-Not re-reviewed a third time.
+A third reviewer checked these fixes; see below.
+
+## Third review (27 Dec 2026)
+
+A new AI reviewer checked the fixes above and looked again with fresh eyes. This is not a professional audit. It found one High, three Medium and several small problems. The High and one of the Mediums need a token that only the keeper can price; a vault holding only HYPE and USDC was not exposed to them.
+
+| ID | Severity | What was wrong | What changed |
+|---|---|---|---|
+| C3-01 | High | Deposits and withdrawals both used the marked-down value. Someone could sell the vault a hard-to-price token, buy shares cheaply, buy the token back and leave with other people's money (about 2% a day in the test). | `navStrict` returns two values. Withdrawals use the cautious one. Deposits are charged with stock at its plain mid. The breaker watches the plain-mid value, so a sale to the vault no longer looks like a crash. |
+| C3-02 | Medium | An hour after the guardian stopped quoting, any leftover of a keeper-priced token froze withdrawals until the two-day timelock acted. | Leftovers that cost under 1 USDC are ignored. The guardian can write a token off (`writeOff`), which also closes its market. |
+| C3-03 | Medium | The operator could close many small transfers one by one, each just inside the allowance, and router payments not yet collected lowered the starting point. | The starting point is now per share, moves less than a day apart keep the higher one, and payments are collected first. |
+| C3-04 | Medium | Between two of the three listing calls a new token counted as 1 USD. | The runbook lists all three calls in one batch with a 100% haircut first, and the haircut now applies in that branch too. |
+| C3-05 | Low | An emptied vault kept its old share-price anchor. | Cleared when no shares are left. |
+| C3-06 | Low | One address holding both guardian and operator could lock itself out. | The guardian role is checked first. |
+| C3-07 | Low | A market's tokens could be swapped under the same id, keeping the old stock and cost. | Refused. |
+| C3-08 | Low | A link with `?dev=1` turned deposits on for any vault. | Works on localhost only. |
+| C3-09, C3-10 | Info | Haircut ignored for 1 USD tokens; the runbook gave the wrong tolerance. | Fixed. |
+
+Each attack is replayed in `contracts/test/AuditRound3.t.sol`. `contracts/test/NoFreeValue.t.sol` runs hundreds of random sequences of deposits, trades and withdrawals and checks that nobody leaves richer than they came.
+
+## Fourth review (27 Dec 2026)
+
+Another AI reviewer checked only the fixes from the third review. No Critical or High findings. Three Medium ones remained, all needing a token only the keeper can price.
+
+| ID | Severity | What was wrong | What changed |
+|---|---|---|---|
+| F4-01 | Medium | A holder could sell a marked-down token to the vault just before someone else's withdrawal, so that person was paid too little, then buy it back. | A markdown can no longer exceed the market's smallest edge (checked in the contract). The vault always buys at least that far under mid, so a sale to it never lowers its value. |
+| F4-02 | Medium | A large ordinary withdrawal could trip the breaker for the people who stayed. | The breaker's reference moves with what withdrawals leave behind. |
+| F4-03 | Medium | The starting point for cross-chain moves could still be nudged by trading with the vault. | It uses the plain-mid value. |
+| F4-04, F4-05 | Low | Odd starting points when there were no shares, or one leftover unit. | Handled. |
+| F4-06 | Low | A partial haircut on a 1 USD token reopened C3-01. | Only 0 or 100% allowed there. |
+| F4-07 | Low | Writing off a large holding also needs a breaker reset. | In the runbook. |
+| F4-08 | Low | A long-tail rally can stop settlement. | Accepted: it fails safe. In RISKS.md. |
+| F4-09 | Low | Uncollected router payments could block an honest close. | `closeTransit` collects them first. |
+
+Tests: `contracts/test/AuditRound4.t.sol`. The suite now has 126 tests, all passing, and 5,000 random trading sequences found no free value. The fixes for F4-01 to F4-09 were made by the author and tested, and have not had a fifth review. Get a professional audit before real money.
+
+## Website and app review (27 Dec 2026)
+
+Three more AI reviewers checked the rebuilt website: devices and controls, app security with speed and Vercel, and wording with accessibility. The main findings, all fixed:
+
+- A link could switch deposits on for any vault. Now impossible outside a developer's own computer.
+- A deposit that worked could be shown as failed, and a double click could ask twice.
+- Holdings and share price looked like a crash while money was crossing. The page now shows the last settled value and says why.
+- The page said "nothing to hedge" when it could not read the hedge.
+- On a slow line the live sky could fail to appear; storm text could be unreadable without it.
+- Turning a phone lost your place; short phones got the sideways layout.
+- Fast clicking could make lightning flash more than three times a second. Now once a second at most.
+- Several sentences oversold the hedge or read as if the vault were live. Rewritten.
+
+After the fixes the accessibility scanner (axe) finds no violations on any page, and Lighthouse gives 98 to 100 for speed on desktop on every page in our test setup.
+
+A last AI reviewer then checked the finished site and found 21 smaller slips left by the quick fixes (for example, demo facts showing while a real vault loads, and a share estimate that was wrong while money was crossing). All fixed and retested.
+
+Not tested anywhere yet: real phones, Safari and Firefox, real wallets, the real Elysium network, and a real Vercel deploy.

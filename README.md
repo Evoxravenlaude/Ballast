@@ -1,20 +1,29 @@
 # Ballast
 
-A hedged market-making vault on Elysium (working name). It quotes HYPE-paired tokens on Elysium from its own inventory and hedges what it holds with perps on Hyperliquid, through a HyperCore account the vault contract owns. Anyone can deposit USDC for shares, with low caps.
+A hedged market-making vault on Elysium. It quotes HYPE-paired tokens on Elysium from its own inventory and hedges what it holds with perps on Hyperliquid, through a HyperCore account the vault contract owns. Anyone can deposit USDC for shares, with low caps.
 
-Testnet build. Uses Kinetiq's EL1Read / EL1Write hooks, which are live in alpha on Elysium testnet only. Unaudited. Independent; not affiliated with Kinetiq, Hyperliquid or Uniswap Labs.
+Testnet build. Uses Kinetiq's EL1Read and EL1Write hooks, which are live in alpha on Elysium testnet only. No professional audit. Independent; not affiliated with Kinetiq, Hyperliquid or Uniswap Labs.
 
 ## Layout
 
 | Folder | What |
 |---|---|
-| `contracts/` | Foundry project: `BallastVault`, `BallastBook`, `BallastHedger`, `BallastHook` (Uniswap v4), deploy scripts, 103 tests |
+| `site/` | The website and vault app, ready for Vercel. Plain files, no framework and no build step |
+| `contracts/` | Foundry project: `BallastVault`, `BallastBook`, `BallastHedger`, `BallastHook` (Uniswap v4), deploy scripts, tests |
 | `keeper/` | TypeScript keeper: quoter, hedger, settler, watchdog |
-| `site/` | The website: Story, How it floats, Weather (risks), Flight log and the Vault app. Static files, no framework. `build.py` writes the pages; `js/sky.js` draws the sky, `js/craft.js` holds the small interactions |
-| `docs/` | `DESIGN.md`, `RUNBOOK.md` (testnet deploy), `RISKS.md`, `AUDIT.md` |
-| `scripts/` | `setup.sh`, `local-demo.sh` (full run on a local chain), `site-check.py` |
+| `art/` | The program that sculpts the clouds |
+| `docs/` | `DEPLOY-VERCEL.md`, `DESIGN.md`, `RUNBOOK.md` (testnet deploy), `RISKS.md`, `AUDIT.md`, `BRAND.md` |
+| `scripts/` | `build-site.py` (writes the pages), `serve.py` (local server with Vercel's rules), `setup.sh`, `local-demo.sh` (full run on a local chain), `site-check.py` |
 
-## Quick start
+## See the website
+
+```bash
+python3 scripts/serve.py       # http://127.0.0.1:8090
+```
+
+To put it online, follow `docs/DEPLOY-VERCEL.md`.
+
+## Work on the vault
 
 ```bash
 ./scripts/setup.sh             # libraries at pinned commits, build, keeper packages

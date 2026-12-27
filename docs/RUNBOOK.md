@@ -8,7 +8,7 @@ Use a keystore account for every key (`cast wallet import ballast-deployer --int
 
 ```bash
 ./scripts/setup.sh                 # fetches elysium-lib and v4-core at the tested commits, builds, installs the keeper
-(cd contracts && forge test)       # 103 tests
+(cd contracts && forge test)       # all should pass
 ./scripts/local-demo.sh            # full run on a local chain with stand-ins (demo data)
 ```
 
@@ -113,7 +113,7 @@ Through the vault, so it counts as vault money (testnet Outbox takes about 10 Hy
 1. Operator: `sendUsdcToCore(amount)`. This opens transit and records NAV.
 2. Operator: `dispatchToCore(calldata of bridgeToCore(USDC_L1, 0, amount, 0))`. Destination dex 0 is the perp account, so the USDC lands as margin directly (use `4294967295` for spot instead, then `moveCoreUsd`).
 3. When both Outbox messages are ready, execute them on HyperEVM in that order (anyone can).
-4. Operator: `closeTransit()`. It succeeds only once NAV is back within 2% of NAV at step 1, which shows the money arrived.
+4. Operator: `closeTransit()`. It succeeds only once NAV per share is back within 0.25% of step 1, which shows the money arrived. Moves less than a day apart share the higher starting point, so small shortfalls cannot add up. If the price fell for a real reason, the guardian closes instead.
 
 Settlement is paused from step 1 to step 4. Coming back (to free USDC for withdrawals) is the guardian's job: `dispatchToCore` with `bridgeFromCore(0, amount, 0)` and then `bridgeToElysium(USDC_L1, BRIDGE_REFUND_TO, amount, ...)`. Execute both Outbox messages, wait for the USDC to reach the vault, then the guardian closes transit. The operator cannot close a transit the guardian opened.
 
@@ -137,7 +137,7 @@ The RPC must have a HyperCore source for `eth_createAccessList`. If it does not,
 
 ## 10. Host the site
 
-Set `PINNED_VAULT` (and `PINNED_NETWORK`) near the top of `site/js/vault.js`, then host the `site/` folder on any static host. With a pinned vault the page ignores address and RPC parameters in links. After changing page text in `site/build.py`, run `python3 site/build.py`.
+Set `PINNED_VAULT` (and `PINNED_NETWORK`) in `site/js/config.js`, then deploy with `docs/DEPLOY-VERCEL.md`. With a pinned vault the page ignores address and RPC parameters in links. After changing page text in `scripts/build-site.py`, run `python3 scripts/build-site.py`.
 
 ## Routine checks
 
@@ -146,14 +146,15 @@ Set `PINNED_VAULT` (and `PINNED_NETWORK`) near the top of `site/js/vault.js`, th
 - Quotes older than 15 seconds while live: the quoter is stuck; it pulls quotes on shutdown, check its logs.
 - Transit open for more than 36 hours: finish or close it; settlement is paused while it is open.
 - Share price moved past the breaker (alert `pps-moved`): see Emergencies.
+- **Listing a token without a HyperCore price.** Put all three calls in one `scheduleBatch`, so nothing can happen between them: `setAsset` with a haircut of 10,000 (counts for nothing), then `setMarket`, then `setAsset` again with the market id and the real haircut. The contract refuses a haircut above the market's `minEdgeBps`.
 - Listing: no fee-on-transfer, rebasing or transfer-blocking tokens (a token that can refuse transfers to the vault blocks `settle`).
 - Shrinking `setCoreSpots` below a hedge's `coreSpotIdx` makes that hedge revert: update the hedge first.
 - On the live network, check once: Elysium USDC is the gateway-bridged token; the HyperCore account uses standard margin (not unified or portfolio margin, which could count spot USDC twice); enclave latency is well under the hedge cooldown.
 
 ## Emergencies
 
-- **Stop trading now:** guardian `pause(true, true)` and `setSettlePaused(true)` on the vault, `setQuotingPaused(true)` and `clearQuotes([...])` on the book. The guardian can restart settlement; only the timelock can unpause swaps and deposits or restart quoting.
+- **Stop trading now:** guardian `pause(true, true)` and `setSettlePaused(true)` on the vault, `setQuotingPaused(true)` and `clearQuotes([...])` on the book. The guardian can restart settlement; only the timelock can unpause swaps and deposits or restart quoting. Settlement (and so withdrawals) stops an hour later if the vault holds a token priced only by the keeper; see `StaleMid` below.
 - **Quoter key leaked:** do the above, then through the timelock set a new quoter with `book.setRole("quoter", new)`. A quoter cannot move funds directly, but a bad long-tail price can shift value between depositors, so stop it first.
-- **Settlement stopped by the circuit breaker:** find out why the share price moved (money in flight, a bad price, a real loss). When the new price is right, the guardian calls `resetPpsAnchor(pps)` with the price per share it checked (`nav * 1e18 / totalSupply`, both readable on the dashboard). It reads nothing from HyperCore, so a plain multisig transaction works.
-- **Settlement waiting on a stale long-tail price (`StaleMid`):** restart quoting for that market. If the token can no longer be priced, the timelock lowers its haircut to 100% (`setAsset`) to write it off.
+- **Settlement stopped by the circuit breaker:** find out why the share price moved (money in flight, a bad price, a real loss). When the new price is right, the guardian calls `resetPpsAnchor(pps)` with the price per share it checked. The `PpsMoved` error shows that price first and the old anchor second; it values stock at the plain mid, so it can be a little above the share price on the vault page. It reads nothing from HyperCore, so a plain multisig transaction works.
+- **Settlement waiting on a stale long-tail price (`StaleMid`):** restart quoting for that market. If the token can no longer be priced, the guardian pauses deposits and calls `writeOff(token)` on the book: it counts as zero, its market closes and withdrawals move again. If the token was more than 3% of the vault, also call `resetPpsAnchor` with the new price. If the token trades in more than one market, close the others too. Take that market out of the keeper's config too, or its quote posts will fail. Only the timelock can bring the token back. Leftovers that cost under 1 USDC are ignored and never hold up settlement.
 - **HyperCore data stale or down:** quotes, settlement and hedging all require live HyperCore data and stop on their own; quotes expire in seconds.
