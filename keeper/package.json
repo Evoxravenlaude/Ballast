@@ -1,0 +1,29 @@
+{
+  "name": "ballast-keeper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Quoter, hedger, settler and watchdog for the Ballast vault on Elysium",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "abi": "node scripts/extract-abi.mjs",
+    "start": "tsx src/index.ts",
+    "dry": "tsx src/index.ts --dry-run",
+    "once": "tsx src/index.ts --once --dry-run",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "vendor": "node scripts/vendor-viem.mjs"
+  },
+  "dependencies": {
+    "viem": "2.58.15"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "esbuild": "^0.28.2",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  }
+}

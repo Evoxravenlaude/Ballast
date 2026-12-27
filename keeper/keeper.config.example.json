@@ -1,0 +1,48 @@
+{
+  "markets": [
+    {
+      "id": 1,
+      "kind": "hl",
+      "hlCoin": "HYPE",
+      "halfSpreadBps": 8,
+      "safetyBps": 2,
+      "maxSkewBps": 10,
+      "maxNetBase": "100e18",
+      "maxPerSide": "50e18",
+      "maxRefDeviationBps": 50,
+      "hedgeId": 0
+    },
+    {
+      "id": 2,
+      "kind": "pool",
+      "pool": {
+        "stateView": "0x0000000000000000000000000000000000000000",
+        "poolId": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "baseIsToken0": false
+      },
+      "halfSpreadBps": 60,
+      "safetyBps": 0,
+      "maxSkewBps": 40,
+      "maxNetBase": "50000e18",
+      "maxPerSide": "10000e18",
+      "maxRefDeviationBps": 0
+    }
+  ],
+  "hedges": [
+    0
+  ],
+  "intervals": {
+    "quoteMs": 800,
+    "hedgeMs": 2000,
+    "settleMs": 60000,
+    "watchMs": 60000
+  },
+  "settleMaxItems": 25,
+  "watch": {
+    "agentWarnDays": 21,
+    "marginWarnRatio": 0.5,
+    "transitWarnHours": 36
+  },
+  "gasHeadroomPct": 30,
+  "fallbackGas": "3000000"
+}
