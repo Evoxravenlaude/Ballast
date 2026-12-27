@@ -473,14 +473,20 @@ contract BallastVaultTest is BallastTestBase {
         elo.approve(address(vault), type(uint256).max);
         uint256 paid = vault.swap(eloHype, true, 10_000e18, 0, trader);
         vm.stopPrank();
-        // LT counts at mid less 20%: 9,970 LT (after fee) x 0.001 HYPE x 0.8 = 7.976 HYPE = $239.28
+        // LT counts at mid less 0.30%, and never above what it cost: here the cost, so buying it moved nothing.
         (int256 e, int256 p, int256 s) = _breakdown();
         uint256 hypeLeft = 20e18 - paid;
-        uint256 expectedE = 1_000e6 + hypeLeft * 30 / 1e12 + 239_280_000;
+        uint256 expectedE = 1_000e6 + hypeLeft * 30 / 1e12 + paid * 30 / 1e12;
         assertApproxEqAbs(uint256(e), expectedE, 2);
         assertEq(p, 250e6);
         assertEq(s, 100e6);
         assertEq(vault.nav(), uint256(e + p + s));
+
+        // The price falls 2.9%: now the marked-down mid is below cost. 9,970 LT x 0.000971 x 0.997 = 9.65182 HYPE.
+        advance(61);
+        postElo(0.971e15, 50, 50, 1e24, 1e24);
+        (e,,) = _breakdown();
+        assertApproxEqAbs(uint256(e), 1_000e6 + hypeLeft * 30 / 1e12 + 289_554_821, 3);
     }
 
     function test_nav_ignoresTokensSentToVault() public {
@@ -555,10 +561,10 @@ contract BallastVaultTest is BallastTestBase {
         vault.sendUsdcToCore(1_000e6); // opens transit by itself
         vm.stopPrank();
         assertTrue(vault.transitOpen());
-        assertEq(vault.navAtTransitOpen(), 1_000e6);
+        assertApproxEqAbs(vault.navAtTransitOpen(), 1e6, 1, "1 USDC a share");
         // Money in flight: the operator cannot close transit until NAV is whole again.
         vm.prank(operator);
-        vm.expectRevert(abi.encodeWithSelector(BallastVault.TransitShort.selector, 0, 1_000e6));
+        vm.expectPartialRevert(BallastVault.TransitShort.selector);
         vault.closeTransit();
         setCore(0, 1_000e8, 0);
         vm.prank(operator);

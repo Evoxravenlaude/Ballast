@@ -203,7 +203,7 @@ abstract contract BallastTestBase is EL1ReadTestBase, EL1WriteTestBase {
             })
         );
         assertEq(eloHype, 2);
-        book.setAsset(T.AssetCfg(address(elo), 18, T.Ref.NONE, 0, eloHype, 2_000, 1_000_000e18, 0));
+        book.setAsset(T.AssetCfg(address(elo), 18, T.Ref.NONE, 0, eloHype, 30, 1_000_000e18, 0));
         book.setCoreBridge(USDC_CORE_TOKEN, HYPE_CORE_TOKEN, refundTo, 0.05 ether);
 
         T.CoreSpot[] memory spots = new T.CoreSpot[](1);
