@@ -1,0 +1,14 @@
+# build output
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+contracts/lib/
+keeper/node_modules/
+# local files
+.env
+*.env
+!*.env.example
+keeper/keeper.config.json
+keeper/keeper.config.local.json
+.DS_Store
+.vercel
