@@ -1,0 +1,24 @@
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["lib"]
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+via_ir = false
+auto_detect_solc = true
+offline = true
+fs_permissions = [{ access = "read", path = "./" }, { access = "write", path = "./out/local-demo.json" }]
+remappings = [
+    "forge-std/=lib/elysium-lib/lib/forge-std/src/",
+    "elysium-lib/=lib/elysium-lib/src/",
+    "solady/=lib/elysium-lib/lib/solady/src/",
+    "@openzeppelin/contracts/=lib/elysium-lib/lib/openzeppelin-contracts/contracts/",
+    "v4-core/=lib/v4-core/src/",
+    "solmate/=lib/v4-core/lib/solmate/",
+]
+
+[fuzz]
+runs = 512
