@@ -137,7 +137,7 @@ The RPC must have a HyperCore source for `eth_createAccessList`. If it does not,
 
 ## 10. Host the site
 
-Set `PINNED_VAULT` (and `PINNED_NETWORK`) in `site/js/config.js`, then deploy with `docs/DEPLOY-VERCEL.md`. With a pinned vault the page ignores address and RPC parameters in links. After changing page text in `scripts/build-site.py`, run `python3 scripts/build-site.py`.
+Set `PINNED_VAULT` (and `PINNED_NETWORK`) in `site/js/config.js`, then deploy with `docs/DEPLOY-VERCEL.md`. With a pinned vault the app ignores address and RPC parameters in links. After changing page text in `scripts/build-site.py`, run `python3 scripts/build-site.py`.
 
 ## Routine checks
 

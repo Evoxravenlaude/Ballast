@@ -640,8 +640,16 @@ Three more AI reviewers checked the rebuilt website: devices and controls, app s
 - Fast clicking could make lightning flash more than three times a second. Now once a second at most.
 - Several sentences oversold the hedge or read as if the vault were live. Rewritten.
 
-After the fixes the accessibility scanner (axe) finds no violations on any page, and Lighthouse gives 98 to 100 for speed on desktop on every page in our test setup.
+After the fixes the accessibility scanner (axe) found no violations on any page, and Lighthouse gives 98 to 100 for speed on desktop on every page in our test setup.
 
 A last AI reviewer then checked the finished site and found 21 smaller slips left by the quick fixes (for example, demo facts showing while a real vault loads, and a share estimate that was wrong while money was crossing). All fixed and retested.
 
 Not tested anywhere yet: real phones, Safari and Firefox, real wallets, the real Elysium network, and a real Vercel deploy.
+
+## The working app (27 Dec 2026)
+
+After that review the website was rebuilt as a full app: practice mode, six app pages, plain words, five looks. The contracts and keeper did not change. This new website code has been tested by its author but **not** reviewed by separate agents.
+
+What was checked: 13 tests of the practice cloud's rules (no negative balances, no free money, value kept at sunset); a browser walk through every practice action on a desktop and a phone size; the same app against the real contracts on a local chain, where it put money in, served everyone, swapped both ways and took money out; the accessibility scanner on every page in two looks; text contrast from real pixels over the sky in all five looks; pages from 320 to 1920 wide, sideways phones, no 3D graphics, no scripts, reduced motion.
+
+Bugs that this found and fixed: with a real vault the list of waiting requests stopped updating; the diary could lag half a minute behind your own swap; the wallet had to be connected again on every page; a made-up price gust drained the practice cloud unfairly.
