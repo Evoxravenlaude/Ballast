@@ -1,4 +1,4 @@
-// Set these before hosting the site for users. When PINNED_VAULT is set, the vault page ignores ?vault, ?rpc and
+// Set these before hosting the site for users. When PINNED_VAULT is set, the app ignores ?vault, ?rpc and
 // ?network, so a shared link cannot point visitors at another contract or a fake data source.
 export const PINNED_VAULT = "";
 export const PINNED_NETWORK = "testnet";
