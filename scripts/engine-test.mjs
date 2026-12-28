@@ -1,0 +1,24 @@
+// Checks the practice cloud's arithmetic. Run: node scripts/engine-test.mjs
+import assert from "node:assert/strict";
+import * as E from "../site/js/engine.js";
+const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} vs ${b}`);
+const all = (P) => E.nav(P) + P.cloud.team + P.me.cash + P.me.hype * P.mid + E.waiting(P, "in"); // everything anyone holds
+let n = 0; const test = (name, f) => { f(); n++; console.log("ok", name); };
+
+test("a swap moves money, it does not make any", () => { const P = E.fresh(30), a = all(P); E.swap(P, true, 5); near(all(P), a, 1e-9, "after selling"); E.swap(P, false, 100); near(all(P), a, 1e-9, "after buying"); });
+test("the cloud buys under the market and sells over it", () => { const P = E.fresh(30), o = E.offer(P); assert.ok(o.bid < 30 && o.ask > 30); const v = E.nav(P); E.swap(P, true, 10); assert.ok(E.nav(P) > v); });
+test("swapping there and back always costs the visitor", () => { const P = E.fresh(30); const x = E.swap(P, false, 600); E.swap(P, true, x.out); assert.ok(P.me.cash < 1500 && P.me.cash > 1490); });
+test("putting in: waits, then becomes shares at one price, and nobody else pays for it", () => { const P = E.fresh(30); const before = E.sharePrice(P); E.askIn(P, 500); assert.equal(P.me.shares, 0); assert.equal(P.me.cash, 1000); E.sunset(P); near(E.worth(P), 500, 1e-3, "worth"); near(E.sharePrice(P), before, 1e-9, "others"); });
+test("taking everything out returns it at the sunset price and leaves nothing behind", () => { const P = E.fresh(30); E.askIn(P, 500); E.sunset(P); E.askOut(P, P.me.shares); E.sunset(P); assert.equal(P.me.shares, 0); near(P.me.cash, 1500, 1e-3, "cash"); });
+test("limits: smallest, wallet, room, balance", () => { const P = E.fresh(30); assert.throws(() => E.askIn(P, 5), /smallest/); assert.throws(() => E.askIn(P, 1600), /don't have/); P.me.cash = 9999; assert.throws(() => E.askIn(P, 2600), /One person/); P.cloud.usdc += 8800; assert.throws(() => E.askIn(P, 900), /room/); assert.throws(() => E.swap(P, true, 21), /don't have/); });
+test("a request can be taken back only after a full day", () => { const P = E.fresh(30); E.askIn(P, 100); const id = P.q[0].id; assert.throws(() => E.takeBack(P, id), /after one full day/); P.t += 121; E.takeBack(P, id); assert.equal(P.me.cash, 1500); });
+test("with the counterweight, a slow 25% fall barely moves the cloud; without it the cloud falls too", () => { const path = Array.from({ length: 1441 }, (_, i) => 30 * (1 - 0.25 * i / 1440)), a = E.runDay(path), b = E.runDay(path, { counter: false }); near(a.out.at(-1).cloud, 100, 1.2, "with"); assert.ok(b.out.at(-1).cloud < a.out.at(-1).cloud - 1.5, `${b.out.at(-1).cloud}`); });
+test("a sudden crash costs the cloud money even with the counterweight", () => { const path = Array.from({ length: 1441 }, (_, i) => (i < 700 ? 30 : 24)); let sum = 0; for (let s = 1; s <= 20; s++) sum += E.runDay(path, { seed: s * 97 }).out.at(-1).cloud; assert.ok(sum / 20 < 99.4, `${sum / 20}`); });
+test("a sudden leap can close out the counterweight, and that costs money", () => { const path = Array.from({ length: 1441 }, (_, i) => (i < 600 ? 30 : 46)); const r = [1, 2, 3, 4, 5, 6].map((s) => E.runDay(path, { seed: s * 13 })); assert.ok(r.some((x) => x.hits.closed)); });
+test("the brake stops a sunset after a move over 3%", () => { const P = E.fresh(30); P.cloud.usdc -= 700; E.askIn(P, 100); assert.equal(E.sunset(P), "brake"); assert.equal(P.q.length, 1); assert.equal(E.sunset(P), "served"); });
+test("if free money runs out, payouts wait a day for more to come home", () => { const P = E.fresh(30); E.askIn(P, 1500); E.sunset(P); P.cloud.core += P.cloud.usdc - 200; P.cloud.usdc = 200; const v = E.nav(P); E.askOut(P, P.me.shares); assert.equal(E.sunset(P), "served"); assert.equal(P.q.length, 1); assert.ok(P.cloud.cross > 1000); near(E.nav(P), v, 1e-6, "value while crossing"); assert.equal(E.sunset(P), "crossing"); for (let i = 0; i < 125; i++) E.step(P, 1, 30, { flow: 0, quiet: true, noSunset: true }); E.sunset(P); near(P.me.cash, 1500, 3, "paid"); });
+test("long random runs: no negative balances, no broken numbers, no free lunch", () => {
+  let drift = 0; for (let s = 1; s <= 40; s++) { const P = E.fresh(30, s * 7919); let mid = 30; for (let i = 0; i < 6000; i++) { mid *= Math.exp((E.rng(P) - 0.5) * 0.0011); E.step(P, 1, mid); const C = P.cloud; for (const k of ["usdc", "hype", "short", "supply", "cross"]) assert.ok(C[k] >= -1e-9 && Number.isFinite(C[k]), `${k} ${C[k]}`); if (i % 1500 === 700 && P.me.cash > 200) try { E.askIn(P, 200); } catch {} if (i % 1500 === 1400 && P.me.shares > 0) E.askOut(P, P.me.shares); } drift += E.sharePrice(P) - 1; }
+  console.log("   average change over 50 practice days:", (drift / 40 * 100).toFixed(3) + "%"); assert.ok(Math.abs(drift / 40) < 0.01);
+});
+console.log(n, "checks passed");
