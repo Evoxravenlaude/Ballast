@@ -10,6 +10,8 @@ class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
         p = self.path.split("?")[0].split("#")[0]; q = self.path[len(p):]
+        for r in CONF.get("redirects", []):
+            if r["source"] == p: self.send_response(307); self.send_header("Location", r["destination"] + q); self.send_header("Content-Length", "0"); self.end_headers(); return
         if p.endswith(".html"): self.send_response(308); self.send_header("Location", (p[:-5] if p != "/index.html" else "/") + q); self.send_header("Content-Length", "0"); self.end_headers(); return
         f = SITE / p.strip("/"); code = 200
         if p == "/": f = SITE / "index.html"

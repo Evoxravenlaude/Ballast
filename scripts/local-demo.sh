@@ -63,6 +63,7 @@ cat > "$ROOT/keeper/keeper.config.local.json" <<JSON
       "maxNetBase": "100e18", "maxPerSide": "20e18", "maxRefDeviationBps": 50, "hedgeId": 0 }
   ],
   "hedges": [0],
+  "intervals": { "settleMs": 3600000 },
   "settleMaxItems": 25
 }
 JSON
@@ -90,6 +91,8 @@ echo "$H" | grep -q ", 0, 0, 0)$" && { echo "FAIL: no hedge order sent"; fail=1;
 # Optional: run another command while the chain is still up (used for the site browser test).
 if [ -n "${AFTER_CMD:-}" ]; then
   export RPC VAULT BOOK HEDGER
+  # The keeper as a loop, so prices stay fresh while the site is being tested.
+  export KEEPER_LOOP="cd '$ROOT/keeper' && NETWORK=testnet ELYSIUM_RPC='$RPC' HL_API='http://127.0.0.1:8787' VAULT='$VAULT' KEEPER_CONFIG=keeper.config.local.json QUOTER_KEY='$K1' RUNNER_KEY='$K2' exec node_modules/.bin/tsx src/index.ts"
   export DEMO_USDC="$(node -e "console.log(require('$J').usdc)")"
   bash -c "$AFTER_CMD"
 fi
